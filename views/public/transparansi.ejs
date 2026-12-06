@@ -120,7 +120,7 @@
                     <label class="form-label small fw-bold text-secondary mb-1">
                         <i class="bi bi-funnel me-1"></i> Jenis Transaksi
                     </label>
-                    <select name="type" class="form-select rounded-3">
+                    <select name="type" id="filterType" class="form-select rounded-3">
                         <option value="">-- Semua Jenis --</option>
                         <option value="Penerimaan" <%= selectedType === 'Penerimaan' ? 'selected' : '' %>>Penerimaan</option>
                         <option value="Pengeluaran" <%= selectedType === 'Pengeluaran' ? 'selected' : '' %>>Pengeluaran</option>
@@ -132,11 +132,11 @@
                     <label class="form-label small fw-bold text-secondary mb-1">
                         <i class="bi bi-tag me-1"></i> Kategori
                     </label>
-                    <select name="category_id" class="form-select rounded-3">
+                    <select name="category_id" id="filterCategory" class="form-select rounded-3">
                         <option value="">-- Semua Kategori --</option>
                         <% if (categories && categories.length > 0) { %>
                             <% categories.forEach(c => { %>
-                                <option value="<%= c.id %>" <%= selectedCategory == c.id ? 'selected' : '' %>>
+                                <option value="<%= c.id %>" data-type="<%= c.type || '' %>" <%= selectedCategory == c.id ? 'selected' : '' %>>
                                     <%= c.name %><%= c.type ? ' (' + c.type + ')' : '' %>
                                 </option>
                             <% }); %>
@@ -286,3 +286,55 @@
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const typeSelect = document.getElementById('filterType');
+    const categorySelect = document.getElementById('filterCategory');
+    if (!typeSelect || !categorySelect) return;
+
+    const allCategories = Array.from(categorySelect.options)
+        .filter(opt => opt.value !== '')
+        .map(opt => ({
+            value: opt.value,
+            text: opt.textContent.trim(),
+            type: opt.getAttribute('data-type') || ''
+        }));
+
+    function syncCategoryOptions() {
+        const selectedType = typeSelect.value;
+        const currentCategory = categorySelect.value;
+
+        categorySelect.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = '-- Semua Kategori --';
+        categorySelect.appendChild(defaultOpt);
+
+        const filtered = allCategories.filter(cat => {
+            if (!selectedType) return true;
+            return cat.type === selectedType;
+        });
+
+        let hasCurrent = false;
+        filtered.forEach(cat => {
+            const opt = document.createElement('option');
+            opt.value = cat.value;
+            opt.textContent = cat.text;
+            opt.setAttribute('data-type', cat.type);
+            if (cat.value === currentCategory) {
+                opt.selected = true;
+                hasCurrent = true;
+            }
+            categorySelect.appendChild(opt);
+        });
+
+        if (!hasCurrent) {
+            categorySelect.value = '';
+        }
+    }
+
+    typeSelect.addEventListener('change', syncCategoryOptions);
+    syncCategoryOptions();
+});
+</script>
