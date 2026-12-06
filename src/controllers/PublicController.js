@@ -77,9 +77,19 @@ class PublicController {
         }
     }
 
-    // 3. Transparansi Keuangan Publik
+    // 3. Transparansi Keuangan Publik (Dengan Pagination & Filter)
     static async getTransparansi(req, res) {
         try {
+            const page = Math.max(1, parseInt(req.query.page) || 1);
+            const limit = 20;
+            const offset = (page - 1) * limit;
+
+            const search = (req.query.q || req.query.search || '').trim();
+            const type = (req.query.type || '').trim();
+            const categoryId = (req.query.category_id || '').trim();
+            const startDate = (req.query.start_date || '').trim();
+            const endDate = (req.query.end_date || '').trim();
+
             const [cashAccounts] = await db.query(
                 `SELECT * FROM cash_accounts 
                  WHERE is_active = 1 
@@ -90,12 +100,67 @@ class PublicController {
                  ORDER BY id ASC`
             );
 
-            const [recentTransactions] = await db.query(
-                `SELECT t.*, c.name as category_name 
+            const [categories] = await db.query(
+                `SELECT * FROM categories ORDER BY type ASC, name ASC`
+            );
+
+            let whereSql = ` WHERE 1=1`;
+            const params = [];
+
+            if (search) {
+                whereSql += ` AND (t.description LIKE ? OR t.donor_name LIKE ? OR c.name LIKE ?)`;
+                params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+            }
+
+            if (type && ['Penerimaan', 'Pengeluaran', 'Mutasi'].includes(type)) {
+                whereSql += ` AND t.type = ?`;
+                params.push(type);
+            }
+
+            if (categoryId) {
+                whereSql += ` AND t.category_id = ?`;
+                params.push(categoryId);
+            }
+
+            if (startDate) {
+                whereSql += ` AND DATE(t.transaction_date) >= ?`;
+                params.push(startDate);
+            }
+
+            if (endDate) {
+                whereSql += ` AND DATE(t.transaction_date) <= ?`;
+                params.push(endDate);
+            }
+
+            const joinSql = `
+                LEFT JOIN categories c ON t.category_id = c.id
+                LEFT JOIN cash_accounts ca ON t.account_id = ca.id`;
+
+            const [countRows] = await db.query(
+                `SELECT COUNT(*) as total FROM transactions t ${joinSql} ${whereSql}`,
+                params
+            );
+            const totalTransactionsCount = countRows[0]?.total || 0;
+            const totalPages = Math.ceil(totalTransactionsCount / limit) || 1;
+
+            const [summaryRows] = await db.query(
+                `SELECT 
+                    COALESCE(SUM(CASE WHEN t.type = 'Penerimaan' THEN t.amount ELSE 0 END), 0) AS total_income,
+                    COALESCE(SUM(CASE WHEN t.type = 'Pengeluaran' THEN t.amount ELSE 0 END), 0) AS total_expense
                  FROM transactions t
-                 LEFT JOIN categories c ON t.category_id = c.id
+                 ${joinSql}
+                 ${whereSql}`,
+                params
+            );
+
+            const [recentTransactions] = await db.query(
+                `SELECT t.*, c.name as category_name, ca.name as account_name, ca.bank_name
+                 FROM transactions t
+                 ${joinSql}
+                 ${whereSql}
                  ORDER BY t.transaction_date DESC, t.id DESC 
-                 LIMIT 20`
+                 LIMIT ? OFFSET ?`,
+                [...params, limit, offset]
             );
 
             res.render('public/transparansi', {
@@ -103,7 +168,17 @@ class PublicController {
                 layout: 'layout_public',
                 currentRoute: 'transparansi',
                 cashAccounts,
-                recentTransactions
+                categories,
+                recentTransactions,
+                summary: summaryRows[0] || { total_income: 0, total_expense: 0 },
+                search,
+                selectedType: type,
+                selectedCategory: categoryId,
+                startDate,
+                endDate,
+                currentPage: page,
+                totalPages,
+                totalTransactionsCount
             });
         } catch (error) {
             console.error('Error PublicController getTransparansi:', error);
