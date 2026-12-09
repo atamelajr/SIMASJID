@@ -131,7 +131,7 @@
         </form>
 
         <!-- Total untuk Hasil Filter (Jumlah Transaksi & Jumlah Nilai) -->
-        <% const showFilterSummaryCard = false; %>
+        <% const showFilterSummaryCard = true; %>
         <% if (showFilterSummaryCard && typeof filterSummary !== 'undefined' && filterSummary) { 
             const isFiltered = Boolean(filters.start_date || filters.end_date || filters.type || filters.category_id || filters.payment_mode || filters.account_id);
         %>
