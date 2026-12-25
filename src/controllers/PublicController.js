@@ -32,15 +32,17 @@ class PublicController {
                  LIMIT 6`
             );
 
-            // Summary stats across ALL incoming donations
+            // Summary stats across ALL incoming donations & expenses (excluding Mutasi)
             const [donationSummaryRows] = await db.query(
                 `SELECT 
-                    COALESCE(SUM(amount), 0) AS total_donations, 
-                    COUNT(*) AS total_count 
-                 FROM transactions 
-                 WHERE type = 'Penerimaan'`
+                    COALESCE(SUM(CASE WHEN t.type = 'Penerimaan' THEN t.amount ELSE 0 END), 0) AS total_donations, 
+                    COALESCE(SUM(CASE WHEN t.type = 'Pengeluaran' THEN t.amount ELSE 0 END), 0) AS total_expenses,
+                    COUNT(CASE WHEN t.type = 'Penerimaan' THEN 1 END) AS total_count 
+                 FROM transactions t
+                 LEFT JOIN categories c ON t.category_id = c.id
+                 WHERE (c.type IS NULL OR c.type != 'Mutasi') AND (c.account_code IS NULL OR c.account_code != '100')`
             );
-            const donationSummary = donationSummaryRows[0] || { total_donations: 0, total_count: 0 };
+            const donationSummary = donationSummaryRows[0] || { total_donations: 0, total_expenses: 0, total_count: 0 };
 
             res.render('public/index', {
                 title: 'Beranda - SIMASJID Portal Publik',
